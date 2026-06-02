@@ -1,0 +1,166 @@
+name: topmail
+
+# TopMail Suite — self-hosted stack.
+# App images are pulled from the TopMail registry (no source ships in this
+# bundle). The license-gate enforces your trial / full license: the `api`
+# service will not start until the gate reports the license is valid, and the
+# stack stops serving once a 14-day trial expires.
+
+services:
+  # ── License enforcement ──────────────────────────────────────────────────
+  license-gate:
+    build: ./license
+    image: ${IMAGE_REGISTRY:-registry.multidigitaltools.com}/topmail/license-gate:${IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    # Fixed MAC so the hardware fingerprint is stable across restarts
+    mac_address: "02:42:ac:1f:00:99"
+    environment:
+      LICENSE_API_BASE: ${LICENSE_API_BASE:-https://multidigitaltools.com/api/license}
+      LICENSE_PRODUCT_SLUG: ${LICENSE_PRODUCT_SLUG:-topmail-suite}
+      TOPMAIL_LICENSE_KEY: ${TOPMAIL_LICENSE_KEY}
+      APP_VERSION: ${IMAGE_TAG:-1.0.0}
+      LICENSE_RECHECK_HOURS: "12"
+      LICENSE_OFFLINE_GRACE_DAYS: "7"
+    volumes:
+      # Host machine-id makes the fingerprint stable + bound to this server
+      - /etc/machine-id:/etc/machine-id:ro
+      - license-state:/var/lib/topmail-license
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8787/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ── Datastores ───────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    mem_limit: 2g
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes: [minio-data:/data]
+
+  # ── Application ──────────────────────────────────────────────────────────
+  api:
+    image: ${IMAGE_REGISTRY:-registry.multidigitaltools.com}/topmail/api:${IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TOPMAIL_TEST_MODE: "false"
+      GOMEMLIMIT: "1800MiB"
+      GOMAXPROCS: "4"
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      license-gate:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_started
+
+  workers:
+    image: ${IMAGE_REGISTRY:-registry.multidigitaltools.com}/topmail/workers:${IMAGE_TAG:-1.0.0}
+    restart: always
+    env_file: .env
+    environment:
+      GOMEMLIMIT: "900MiB"
+      GOMAXPROCS: "2"
+    mem_limit: 1g
+    depends_on:
+      license-gate:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  ai:
+    image: ${IMAGE_REGISTRY:-registry.multidigitaltools.com}/topmail/ai:${IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    env_file: .env
+
+  web:
+    image: ${IMAGE_REGISTRY:-registry.multidigitaltools.com}/topmail/web:${IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+      - api
+
+volumes:
+  postgres-data:
+  clickhouse-data:
+  redis-data:
+  minio-data:
+  caddy-data:
+  caddy-config:
+  license-state:

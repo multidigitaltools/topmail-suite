@@ -1,0 +1,37 @@
+TopMail Suite — End User License Agreement (Summary)
+====================================================
+
+Issued and enforced by MultiDigitalTools.com (MDT).
+
+1. TRIAL LICENSE
+   - A trial key entitles you to run TopMail Suite in full for 14 (fourteen)
+     days from issuance, on a single server (one hardware activation).
+   - When the 14 days elapse the software stops serving. Your data and
+     configuration are preserved; entering a full license key reactivates it.
+
+2. FULL LICENSE (default purchase)
+   - A full key is PERPETUAL: a lifetime right to run this version of
+     TopMail Suite on one server, with no expiry.
+   - Includes 1 (one) year of version updates (new releases) from the date of
+     purchase. After one year the software keeps working forever; renewing
+     update access is optional.
+
+3. ACTIVATION & VALIDATION
+   - The included license-gate validates the key against MDT and binds it to
+     this server's hardware fingerprint (a one-way SHA-256 hash; no hardware
+     identifiers are transmitted).
+   - An offline grace period (default 7 days) lets the software keep running
+     if it temporarily cannot reach MDT.
+
+4. RESTRICTIONS
+   - One activation per key unless your plan states otherwise. Do not share,
+     resell, or redistribute keys or images. Do not attempt to bypass the gate.
+
+5. NO WARRANTY
+   - Software is provided "as is", without warranty of any kind, to the extent
+     permitted by law.
+
+Manage your license, devices, and renewals at:
+  https://multidigitaltools.com/products/topmail-suite
+
+Questions: support@multidigitaltools.com
